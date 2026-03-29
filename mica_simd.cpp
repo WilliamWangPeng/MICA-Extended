@@ -1,0 +1,516 @@
+/*
+ * MICA-SIMD: SIMD/Vectorization Analysis Module Implementation
+ * 
+ * Comprehensive SIMD instruction classification based on Intel/AMD documentation
+ * 
+ * References:
+ *   - Intel 64 and IA-32 Architectures Software Developer's Manual Vol. 2
+ *   - AMD Architecture Programmer's Manual Vol. 3
+ *   - Intel AVX-512 Architecture Specification
+ */
+
+#include "mica_simd.h"
+#include "pin.H"
+
+// SSE instruction mnemonics by category
+// Extracted from Intel SDM Vol. 2
+
+namespace SIMDDatabase {
+
+// SSE (128-bit Floating-Point, 2000)
+static const std::set<std::string> SSE_FP_ARITH = {
+    "ADDPS", "ADDSS", "ADDPD", "ADDSD",
+    "SUBPS", "SUBSS", "SUBPD", "SUBSD",
+    "MULPS", "MULSS", "MULPD", "MULSD",
+    "DIVPS", "DIVSS", "DIVPD", "DIVSD",
+    "SQRTPS", "SQRTSS", "SQRTPD", "SQRTSD",
+    "RCPPS", "RCPSS", "RCPPS", "RCPSD",
+    "RSQRTPS", "RSQRTSS", "RSQRTPD", "RSQRTSD",
+    "MAXPS", "MAXSS", "MAXPD", "MAXSD",
+    "MINPS", "MINSS", "MINPD", "MINSD"
+};
+
+static const std::set<std::string> SSE_FP_CMP = {
+    "CMPPS", "CMPSS", "CMPPD", "CMPSD",
+    "CMPEQPS", "CMPEQSS", "CMPEQPD", "CMPEQSD",
+    "CMPLTPS", "CMPLTSS", "CMPLTPD", "CMPLTSD",
+    "CMPLEPS", "CMPLESS", "CMPLEPD", "CMPLESD",
+    "CMPNEQPS", "CMPNEQSS", "CMPNEQPD", "CMPNEQSD",
+    "CMPNLTPS", "CMPNLTSS", "CMPNLTPD", "CMPNLTSD",
+    "CMPNLEPS", "CMPLESS", "CMPNLEPD", "CMPNLESD",
+    "CMPORDPS", "CMPORDSS", "CMPORDPD", "CMPORDSD",
+    "CMPUNORDPS", "CMPUNORDSS", "CMPUNORDPD", "CMPUNORDSD"
+};
+
+static const std::set<std::string> SSE_FP_HADD = {
+    "HADDPS", "HADDPD", "HSUBPS", "HSUBPD"
+};
+
+static const std::set<std::string> SSE_FP_CONV = {
+    "CVTPI2PS", "CVTPI2PD",
+    "CVTPS2PI", "CVTPD2PI",
+    "CVTPS2PD", "CVTPD2PS",
+    "CVTSS2SI", "CVTTSD2SI", "CVTSI2SS", "CVTSD2SI",
+    "CVTTPS2DQ", "CVTTPD2DQ", "CVTDQ2PS", "CVTDQ2PD"
+};
+
+static const std::set<std::string> SSE_FP_MATH = {
+    "ANDPS", "ANDPD", "ORPS", "ORPD",
+    "XORPS", "XORPD", "ANDNPS", "ANDNPD"
+};
+
+static const std::set<std::string> SSE_FP_MOVE = {
+    "MOVAPS", "MOVUPS", "MOVLPS", "MOVHPS", "MOVHLPS", "MOVLHPS",
+    "MOVAPD", "MOVUPD", "MOVLPD", "MOVHPD", "MOVHLPD", "MOVLHPD",
+    "MOVSS", "MOVSD", "MOVMSKPS", "MOVMSKPD",
+    "MOVDQA", "MOVDQU", "MOVD", "QOVD"
+};
+
+// SSE2 (128-bit Integer + FP, 2001)
+static const std::set<std::string> SSE2_INT_ARITH = {
+    "PADDB", "PADDW", "PADDD", "PADDQ", "PADDSB", "PADDSW",
+    "PADDUSB", "PADDUSW", "PSUBB", "PSUBW", "PSUBD", "PSUBQ",
+    "PSUBSB", "PSUBSW", "PSUBUSB", "PSUBUSW",
+    "PMULLW", "PMULHW", "PMULHUW", "PMULLD", "PMULUDQ",
+    "PMADDWD", "PMADDUBSW",
+    "PAVGB", "PAVGW",
+    "PSADBW", "MPSADBW",
+    "PHADDW", "PHADDD", "PHADDUBSW", "PHADDSW",
+    "PHSUBW", "PHSUBD", "PHSUBSW"
+};
+
+static const std::set<std::string> SSE2_INT_CMP = {
+    "PCMPEQB", "PCMPEQW", "PCMPEQD", "PCMPEQQ",
+    "PCMPGTB", "PCMPGTW", "PCMPGTD", "PCMPGTQ",
+    "PCMPESTRI", "PCMPESTRM", "PCMPISTRI", "PCMPISTRM"
+};
+
+static const std::set<std::string> SSE2_INT_SAT = {
+    "PADDSB", "PADDSW", "PADDUSB", "PADDUSW",
+    "PSUBSB", "PSUBSW", "PSUBUSB", "PSUBUSW"
+};
+
+static const std::set<std::string> SSE2_INT_OTHER = {
+    "PAND", "PANDN", "POR", "PXOR",
+    "PSLLW", "PSLLD", "PSLLQ", "PSRLW", "PSRLD", "PSRLQ",
+    "PSRAW", "PSRAD", "PSLLWI", "PSLLDI", "PSLLQI",
+    "PSRLWI", "PSRLDI", "PSRLQI", "PSRAWI", "PSRAD",
+    "PMOVMSKB", "PMOVZX", "PMOVSX", "PACKSSWB", "PACKSSDW",
+    "PACKUSWB", "PACKUSDW",
+    "PUNPCKHBW", "PUNPCKHWD", "PUNPCKHDQ", "PUNPCKHQDQ",
+    "PUNPCKLBW", "PUNPCKLWD", "PUNPCKLDQ", "PUNPCKLQDQ",
+    "PSHUFB", "PSHUFD", "PSHUFW", "PSHUFHW", "PSHUFLW",
+    "PALIGNR", "PBLENDVB", "PBLENDW",
+    "PINSRB", "PINSRW", "PINSRD", "PINSRQ",
+    "PEXTRB", "PEXTRW", "PEXTRD", "PEXTRQ",
+    "INSERTPS", "EXTRACTPS",
+    "MOVDQA", "MOVDQU", "MOVD", "QOVD",
+    "PCMPEQB", "PCMPEQW", "PCMPEQD", "PCMPEQQ",
+    "PCMPGTB", "PCMPGTW", "PCMPGTD", "PCMPGTQ"
+};
+
+static const std::set<std::string> SSE2_INT_SSE2 = {
+    "PCMPEQB", "PCMPEQW", "PCMPEQD", "PCMPEQQ",
+    "PCMPGTB", "PCMPGTW", "PCMPGTD", "PCMPGTQ",
+    "PMOVMSKB", "PSHUFD", "PSHUFHW", "PSHUFLW",
+    "PSADBW", "MPSADBW",
+    "PBLENDVB", "PBLENDW",
+    "PCLMULQDQ"
+};
+
+static const std::set<std::string> SSE3_INT = {
+    "ADDSUBPD", "ADDSUBPS",
+    "HADDPD", "HSUBPD", "HADDPS", "HSUBPS",
+    "MOVDDUP", "MOVSHDUP", "MOVSLDUP",
+    "LDDQU"
+};
+
+static const std::set<std::string> SSSE3_INT = {
+    "PABSB", "PABSW", "PABSD",
+    "PHADDW", "PHADDD", "PHADDSW",
+    "PHSUBW", "PHSUBD", "PHSUBSW",
+    "PHADDUBSW",
+    "PMADDUBSW",
+    "PMULHRSW",
+    "PSHUFB",
+    "PSIGNB", "PSIGNW", "PSIGND",
+    "PALIGNR",
+    "PBLENDVB", "PBLENDW",
+    "PCMPEQQ", "PCMPGTQ",
+    "PCMPESTRI", "PCMPESTRM", "PCMPISTRI", "PCMPISTRM",
+    "PCLMULQDQ"
+};
+
+// SSE4.1 (2007)
+static const std::set<std::string> SSE41_INT_ARITH = {
+    "PMULLD", "PMULDQ",
+    "PMINSB", "PMINSW", "PMINUB", "PMINUW",
+    "PMAXSB", "PMAXSW", "PMAXUB", "PMAXUW",
+    "PMINSD", "PMINUD", "PMAXSD", "PMAXUD",
+    "PMULLQ"
+};
+
+static const std::set<std::string> SSE41_INT_OTHER = {
+    "PCMPEQQ", "PCMPGTQ",
+    "PMOVMSKB", "PMOVZX", "PMOVSX",
+    "PMOVZXB", "PMOVZXW", "PMOVZXD", "PMOVZXQ",
+    "PMOVSXB", "PMOVSXW", "PMOVSXD", "PMOVSXQ",
+    "PACKUSDW",
+    "PBLENDVB", "PBLENDW",
+    "PINSRB", "PINSRW", "PINSRD", "PINSRQ",
+    "PEXTRB", "PEXTRW", "PEXTRD", "PEXTRQ",
+    "INSERTPS", "EXTRACTPS",
+    "ROUNDPS", "ROUNDPD", "ROUNDSS", "ROUNDSD",
+    "BLENDPS", "BLENDPD", "BLENDVPS", "BLENDVPD",
+    "DPPD", "DPPS",
+    "MPSADBW",
+    "PHMINPOSUW",
+    "PMOVMSKB",
+    "PTEST", "PTESTC", "PTESTZ", "PTESTNZC",
+    "LZCNT"
+};
+
+static const std::set<std::string> SSE41_FP = {
+    "ROUNDPS", "ROUNDPD", "ROUNDSS", "ROUNDSD",
+    "BLENDPS", "BLENDPD", "BLENDVPS", "BLENDVPD",
+    "DPPD", "DPPS",
+    "EXTRACTPS", "INSERTPS",
+    "MOVNTDQA"
+};
+
+static const std::set<std::string> SSE41_FP_ARITH = {
+    "ROUNDPS", "ROUNDPD", "ROUNDSS", "ROUNDSD",
+    "DPPD", "DPPS"
+};
+
+// SSE4.2 (2008)
+static const std::set<std::string> SSE42_INT_STRING = {
+    "PCMPESTRI", "PCMPESTRM", "PCMPISTRI", "PCMPISTRM",
+    "PCMPESTRI", "PCMPESTRM"
+};
+
+static const std::set<std::string> SSE42_CRC = {
+    "CRC32"
+};
+
+static const std::set<std::string> SSE42_POPCNT = {
+    "POPCNT"
+};
+
+// AVX (256-bit, 2011)
+static const std::set<std::string> AVX_FP_ARITH = {
+    "VADDPS", "VADDPD", "VADDSS", "VADDSD",
+    "VSUBPS", "VSUBPD", "VSUBSS", "VSUBSD",
+    "VMULPS", "VMULPD", "VMULSS", "VMULSD",
+    "VDIVPS", "VDIVPD", "VDIVSS", "VDIVSD",
+    "VSQRTPS", "VSQRTPD", "VSQRTSS", "VSQRTSD",
+    "VMAXPS", "VMAXPD", "VMAXSS", "VMAXSD",
+    "VMINPS", "VMINPD", "VMINSS", "VMINSD",
+    "VRCPPS", "VRCPPSD", "VRSQRTPS", "VRSQRTPSD",
+    "VRNDINTPS", "VRNDINTPD", "VRNDINTSS", "VRNDINTSD",
+    "VFPCLASSPS", "VFPCLASSPD",
+    "VREDUCEPS", "VREDUCEPD"
+};
+
+static const std::set<std::string> AVX_FP_CMP = {
+    "VCMPPS", "VCMPPD", "VCMPSS", "VCMPSD",
+    "VCMPPSK", "VCMPPDK"
+};
+
+static const std::set<std::string> AVX_FP_CONV = {
+    "VCVTPH2PS", "VCVTPS2PH",
+    "VCVTPS2PD", "VCVTPD2PS",
+    "VCVTDQ2PS", "VCVTPS2DQ", "VCVTDQ2PD", "VCVTPD2DQ",
+    "VCVTSI2SS", "VCVTSI2SD", "VCVTTSS2SI", "VCVTTSD2SI",
+    "VCVTPS2PI", "VCVTPD2PI", "VCVTTPS2PI", "VCVTTPD2PI",
+    "VCVTSS2SI", "VCVTSD2SI", "VCVTTSS2SI", "VCVTTSD2SI",
+    "VCVTPH2W", "VCVTPHU2W", "VCVTW2PH", "VCVTWU2PH",
+    "VCVTW2I", "VCVTUW2I", "VCVTDQ2PD", "VCVTPD2DQ"
+};
+
+static const std::set<std::string> AVX_FP_HADD = {
+    "VHADDPS", "VHADDPD", "VHSUBPS", "VHSUBPD",
+    "VADDSUBPS", "VADDSUBPD"
+};
+
+static const std::set<std::string> AVX_FP_MATH = {
+    "VANDPS", "VANDPD", "VANDNPS", "VANDNPD",
+    "VORPS", "VORPD", "VXORPS", "VXORPD",
+    "VLANDPS", "VLANDPD", "VLANDNPS", "VLANDNPD",
+    "VLORPS", "VLORPD", "VLXORPS", "VLXORPD"
+};
+
+static const std::set<std::string> AVX_FP_MOVE = {
+    "VMOVAPS", "VMOVUPS", "VMOVAPD", "VMOVUPD",
+    "VMOVSS", "VMOVSD", "VMOVHLPS", "VMOVLHPS",
+    "VMOVLPS", "VMOVHPS", "VMOVLPD", "VMOVHPD",
+    "VMOVMSKPS", "VMOVMSKPD",
+    "VBROADCASTSS", "VBROADCASTSD", "VBROADCASTF128",
+    "VINSERTF128", "VEXTRACTF128",
+    "VMOVNTPS", "VMOVNTPD", "VMOVNTDQ", "VMOVNTDQA"
+};
+
+static const std::set<std::string> AVX_INT_ARITH = {
+    "VPADDB", "VPADDW", "VPADDD", "VPADDQ",
+    "VPADDSB", "VPADDSW", "VPADDUSB", "VPADDUSW",
+    "VPSUBB", "VPSUBW", "VPSUBD", "VPSUBQ",
+    "VPSUBSB", "VPSUBSW", "VPSUBUSB", "VPSUBUSW",
+    "VPMULLW", "VPMULHW", "VPMULHUW", "VPMULLD", "VPMULDQ",
+    "VPMULUDQ", "VPMADDWD", "VPMADDUBSW",
+    "VPAVGB", "VPAVGW",
+    "VPSADBW", "VMPSADBW",
+    "VPHADDW", "VPHADDD", "VPHADDSW", "VPHADDUBSW",
+    "VPHSUBW", "VPHSUBD", "VPHSUBSW",
+    "VPMULLQ", "VPMULLD",
+    "VPMINSB", "VPMINSW", "VPMINUB", "VPMINUW",
+    "VPMAXSB", "VPMAXSW", "VPMAXUB", "VPMAXUW",
+    "VPMINSD", "VPMINUD", "VPMAXSD", "VPMAXUD"
+};
+
+static const std::set<std::string> AVX_INT_OTHER = {
+    "VPAND", "VPANDN", "VPOR", "VPXOR",
+    "VPSLLW", "VPSLLD", "VPSLLQ", "VPSRLW", "VPSRLD", "VPSRLQ",
+    "VPSRAW", "VPSRAD", "VPSLLVW", "VPSRLVW", "VPSRAVD",
+    "VPSLLWI", "VPSLLDI", "VPSLLQI",
+    "VPSRLWI", "VPSRLDI", "VPSRLQI",
+    "VPSRAWI", "VPSRAD",
+    "VPMOVMSKB", "VPMOVSX", "VPMOVZX",
+    "VPMOVB2D", "VPMOVW2D", "VPMOVDB", "VPMOVDW",
+    "VPMOVQB", "VPMOVQW", "VPMOVQD",
+    "VPMOVSDB", "VPMOVSDW", "VPMOVSQB", "VPMOVSQW", "VPMOVSQD",
+    "VPMOVUSDB", "VPMOVUSDW", "VPMOVUSQB", "VPMOVUSQW", "VPMOVUSQD",
+    "VPACKSSWB", "VPACKSSDW", "VPACKUSWB", "VPACKUSDW",
+    "VPUNPCKHBW", "VPUNPCKHWD", "VPUNPCKHDQ", "VPUNPCKHQDQ",
+    "VPUNPCKLBW", "VPUNPCKLWD", "VPUNPCKLDQ", "VPUNPCKLQDQ",
+    "VPSHUFB", "VPSHUFD", "VPSHUFHW", "VPSHUFLW",
+    "VPALIGNR",
+    "VPBLENDVB", "VPBLENDW",
+    "VPINSRB", "VPINSRW", "VPINSRD", "VPINSRQ",
+    "VPEXTRB", "VPEXTRW", "VPEXTRD", "VPEXTRQ",
+    "VINSERTPS", "VEXTRACTPS",
+    "VPSHUFD"
+};
+
+static const std::set<std::string> AVX_INT_CMP = {
+    "VPCMPEQB", "VPCMPEQW", "VPCMPEQD", "VPCMPEQQ",
+    "VPCMPGTB", "VPCMPGTW", "VPCMPGTD", "VPCMPGTQ",
+    "VPCMPESTRI", "VPCMPESTRM", "VPCMPISTRI", "VPCMPISTRM",
+    "VPCMPB", "VPCMPW", "VPCMPD", "VPCMPQ",
+    "VPCMPUB", "VPCMPUW", "VPCMPUD", "VPCMPUQ",
+    "VPTEST", "VPTESTC", "VPTESTZ", "VPTESTNZC",
+    "VPCLMULQDQ"
+};
+
+// AVX2 (256-bit integer, 2013)
+static const std::set<std::string> AVX2_INT_ARITH = {
+    "VPGATHERDD", "VPGATHERDQ", "VPGATHERQD", "VPGATHERQQ",
+    "VPGATHERDD", "VPGATHERDQ",
+    "VPDPBSSD", "VPDPBUSDS", "VPDPWSSD", "VPDPWUSDS", "VPDPBUSD",
+    "VPDPWSSD", "VPDPWUSDS"
+};
+
+static const std::set<std::string> AVX2_INT_SSE2 = {
+    "VPMOVMSKB", "VPMOVSX", "VPMOVZX",
+    "VPMOVB2M", "VPMOVW2M", "VPMOVD2M", "VPMOVQ2M",
+    "VPMOVM2B", "VPMOVM2W", "VPMOVM2D", "VPMOVM2Q",
+    "VPCMOV"
+};
+
+static const std::set<std::string> AVX2_INT_SHIFT = {
+    "VPSLLVW", "VPSRLVW", "VPSRAVD",
+    "VPSLLVD", "VPSLLVQ", "VPSRLVD", "VPSRLVQ",
+    "VPSLLV", "VPSRLV"
+};
+
+static const std::set<std::string> AVX2_INT_OTHER = {
+    "VBROADCASTSS", "VBROADCASTSD", "VBROADCASTF128",
+    "VBROADCASTI128", "VBROADCASTI32X4", "VBROADCASTI64X4",
+    "VBROADCASTI32X8", "VBROADCASTI64X2",
+    "VINSERTI128", "VEXTRACTI128",
+    "VPERM2I128", "VPERMD", "VPERMPS", "VPERMQ",
+    "VPERMPD", "VPERMILPS", "VPERMILPD",
+    "VPERMT2D", "VPERMT2PS", "VPERMT2Q", "VPERMT2PD",
+    "VPMASKMOVD", "VPMASKMOVQ",
+    "VPGATHERDD", "VPGATHERDQ", "VPGATHERQD", "VPGATHERQQ",
+    "VGATHERDPD", "VGATHERQPD", "VGATHERDPS", "VGATHERQPS",
+    "VSCATTERDPD", "VSCATTERQPD", "VSCATTERDPS", "VSCATTERQPS"
+};
+
+// FMA (Fused Multiply-Add)
+static const std::set<std::string> FMA_FP = {
+    "VFMADD132PS", "VFMADD132PD", "VFMADD213PS", "VFMADD213PD", "VFMADD231PS", "VFMADD231PD",
+    "VFMADDSUB132PS", "VFMADDSUB132PD", "VFMADDSUB213PS", "VFMADDSUB213PD", "VFMADDSUB231PS", "VFMADDSUB231PD",
+    "VFMSUB132PS", "VFMSUB132PD", "VFMSUB213PS", "VFMSUB213PD", "VFMSUB231PS", "VFMSUB231PD",
+    "VFMSUBADD132PS", "VFMSUBADD132PD", "VFMSUBADD213PS", "VFMSUBADD213PD", "VFMSUBADD231PS", "VFMSUBADD231PD",
+    "VFNMADD132PS", "VFNMADD132PD", "VFNMADD213PS", "VFNMADD213PD", "VFNMADD231PS", "VFNMADD231PD",
+    "VFNMSUB132PS", "VFNMSUB132PD", "VFNMSUB213PS", "VFNMSUB213PD", "VFNMSUB231PS", "VFNMSUB231PD",
+    "VFMADD132SS", "VFMADD132SD", "VFMADD213SS", "VFMADD213SD", "VFMADD231SS", "VFMADD231SD",
+    "VFMSUB132SS", "VFMSUB132SD", "VFMSUB213SS", "VFMSUB213SD", "VFMSUB231SS", "VFMSUB231SD",
+    "VFNMADD132SS", "VFNMADD132SD", "VFNMADD213SS", "VFNMADD213SD", "VFNMADD231SS", "VFNMADD231SD",
+    "VFNMSUB132SS", "VFNMSUB132SD", "VFNMSUB213SS", "VFNMSUB213SD", "VFNMSUB231SS", "VFNMSUB231SD"
+};
+
+static const std::set<std::string> FMA_INT = {
+    "VFMADD132PS", "VFMADD132PD"
+};
+
+// AVX-512 (512-bit, 2016)
+static const std::set<std::string> AVX512_FP_ARITH = {
+    "VADDPS", "VADDPD", "VADDSS", "VADDSD",
+    "VSUBPS", "VSUBPD", "VSUBSS", "VSUBSD",
+    "VMULPS", "VMULPD", "VMULSS", "VMULSD",
+    "VDIVPS", "VDIVPD", "VDIVSS", "VDIVSD",
+    "VSQRTPS", "VSQRTPD", "VSQRTSS", "VSQRTSD",
+    "VMAXPS", "VMAXPD", "VMAXSS", "VMAXSD",
+    "VMINPS", "VMINPD", "VMINSS", "VMINSD",
+    "VREDUCEPS", "VREDUCEPD", "VRANGEPS", "VRANGEPD",
+    "VRNDINTPS", "VRNDINTPD", "VRNDFIXPS", "VRNDFIXPD",
+    "VFPCLASSPS", "VFPCLASSPD",
+    "VEXP2PS", "VEXP2PD",
+    "VSCALEFPS", "VSCALEFPD"
+};
+
+static const std::set<std::string> AVX512_FP_MATH = {
+    "VANDPS", "VANDPD", "VANDNPS", "VANDNPD",
+    "VORPS", "VORPD", "VXORPS", "VXORPD",
+    "VBLENDMPS", "VBLENDMPD", "VMOVMSKPS", "VMOVMSKPD"
+};
+
+static const std::set<std::string> AVX512_FP_MOVE = {
+    "VMOVAPS", "VMOVUPS", "VMOVAPD", "VMOVUPD",
+    "VMOVSS", "VMOVSD", "VMOVSL", "VMOVHLPS",
+    "VMOVLPS", "VMOVHPS", "VMOVLPD", "VMOVHPD",
+    "VBROADCASTSS", "VBROADCASTSD", "VBROADCASTF32X4", "VBROADCASTF64X4",
+    "VBROADCASTF32X8", "VBROADCASTF64X2",
+    "VBROADCASTI32X4", "VBROADCASTI64X4", "VBROADCASTI32X8", "VBROADCASTI64X2",
+    "VINSERTF32X4", "VINSERTF64X4", "VINSERTF32X8", "VINSERTF64X2",
+    "VEXTRACTF32X4", "VEXTRACTF64X4", "VEXTRACTF32X8", "VEXTRACTF64X2",
+    "VMOVNTPS", "VMOVNTPD", "VMOVNTDQ", "VMOVNTDQA",
+    "VMOVAPSK", "VMOVUPSK", "VMOVAPDK", "VMOVUPDK"
+};
+
+static const std::set<std::string> AVX512_INT_ARITH = {
+    "VPADDB", "VPADDW", "VPADDD", "VPADDQ",
+    "VPADDSB", "VPADDSW", "VPADDUSB", "VPADDUSW",
+    "VPSUBB", "VPSUBW", "VPSUBD", "VPSUBQ",
+    "VPSUBSB", "VPSUBSW", "VPSUBUSB", "VPSUBUSW",
+    "VPMULLW", "VPMULHW", "VPMULHUW", "VPMULLD", "VPMULDQ",
+    "VPMULUDQ", "VPMADDWD", "VPMADDUBSW",
+    "VPAVGB", "VPAVGW",
+    "VPSADBW", "VMPSADBW",
+    "VPHADDW", "VPHADDD", "VPHADDSW", "VPHADDUBSW",
+    "VPHSUBW", "VPHSUBD", "VPHSUBSW",
+    "VPMULLQ", "VPDPBSSD", "VPDPBUSDS", "VPDPWSSD", "VPDPWUSDS", "VPDPBUSD",
+    "VPMULLV", "VPMULLV32", "VPMULLV64"
+};
+
+static const std::set<std::string> AVX512_INT_OTHER = {
+    "VPAND", "VPANDN", "VPOR", "VPXOR", "VPNAND", "VPNOR", "VPXOR",
+    "VPSLLW", "VPSLLD", "VPSLLQ", "VPSRLW", "VPSRLD", "VPSRLQ",
+    "VPSRAW", "VPSRAD", "VPSLLVW", "VPSRLVW", "VPSRAVV",
+    "VPCONFLICTD", "VPCONFLICTQ",
+    "VPLZCNTD", "VPLZCNTQ",
+    "VPCMOV"
+};
+
+static const std::set<std::string> AVX512_INT_SHIFT = {
+    "VPSLLVW", "VPSRLVW", "VPSRAVD", "VPSLLV", "VPSRLV",
+    "VPSLLVD", "VPSLLVQ", "VPSRLVD", "VPSRLVQ"
+};
+
+static const std::set<std::string> AVX512_INT_CMP = {
+    "VPCMPEQB", "VPCMPEQW", "VPCMPEQD", "VPCMPEQQ",
+    "VPCMPGTB", "VPCMPGTW", "VPCMPGTD", "VPCMPGTQ",
+    "VPCMPB", "VPCMPW", "VPCMPD", "VPCMPQ",
+    "VPCMPUB", "VPCMPUW", "VPCMPUD", "VPCMPUQ",
+    "VPTEST", "VPTESTC", "VPTESTZ", "VPTESTNZX",
+    "VPCMPESTRI", "VPCMPESTRM", "VPCMPISTRI", "VPCMPISTRM"
+};
+
+static const std::set<std::string> AVX512_GATHER_SCATTER = {
+    "VGATHERDPS", "VGATHERDPD", "VGATHERQPS", "VGATHERQPD",
+    "VPGATHERDD", "VPGATHERDQ", "VPGATHERQD", "VPGATHERQQ",
+    "VSCATTERDPS", "VSCATTERDPD", "VSCATTERQPS", "VSCATTERQPD",
+    "VPSCATTERDD", "VPSCATTERDQ", "VPSCATTERQD", "VPSCATTERQQ",
+    "VMOVAPSK", "VMOVUPSK", "VMOVAPDK", "VMOVUPDK",
+    "VCOMPRESSPD", "VCOMPRESSPS", "VEXPANDPD", "VEXPANDPS"
+};
+
+static const std::set<std::string> AVX512_MASK = {
+    "KMOVB", "KMOVW", "KMOVD", "KMOVQ",
+    "KUNPCKBW", "KUNPCKWD", "KUNPCKDQ",
+    "KAND", "KANDN", "KOR", "KXOR", "KNOT",
+    "KTESTB", "KTESTW", "KTESTD", "KTESTQ",
+    "KADDB", "KADDW", "KADDD", "KADDQ",
+    "KSET1B", "KSET1W",
+    "VCMPPSK", "VCMPPDK",
+    "VMOVMSKPS", "VMOVMSKPD",
+    "VMOVMASKPD", "VMOVMASKPS",
+    "VPMOVMSKB"
+};
+
+// AES-NI (2010)
+static const std::set<std::string> AES_ENCRYPT = {
+    "AESENC", "AESENCLAST", "AESENC128KL", "AESENC256KL",
+    "AESIMC", "AESKEYGENASSIST",
+    "AESDEC", "AESDECLAST", "AESDEC128KL", "AESDEC256KL"
+};
+
+static const std::set<std::string> AES_PCLMUL = {
+    "PCLMULQDQ", "PCLMULH CQDQ",
+    "PCLMULQDQ"
+};
+
+// SHA Extensions (2017)
+static const std::set<std::string> SHA_ENCRYPT = {
+    "SHA1RNDS4", "SHA1NEXTE", "SHA1MSG1", "SHA1MSG2",
+    "SHA256RNDS2", "SHA256MSG1", "SHA256MSG2",
+    "SHA1SW", "SHA256SW"
+};
+
+// MMX (64-bit, 1997)
+static const std::set<std::string> MMX_ARITH = {
+    "PADDB", "PADDW", "PADDD", "PADDSB", "PADDSW",
+    "PADDUSB", "PADDUSW", "PSUBB", "PSUBW", "PSUBD",
+    "PSUBSB", "PSUBSW", "PSUBUSB", "PSUBUSW",
+    "PMULLW", "PMULHW", "PMULHUW", "PMADDWD",
+    "PAVGB", "PAVGW", "PSADBW",
+    "PCMPGTB", "PCMPGTW", "PCMPGTD",
+    "PCMPEQB", "PCMPEQW", "PCMPEQD"
+};
+
+static const std::set<std::string> MMX_MOVE = {
+    "MOVD", "MOVQ", "MOVQ2DQ", "MOVDQ2Q",
+    "PACKSSWB", "PACKSSDW", "PACKUSWB",
+    "PUNPCKHBW", "PUNPCKHWD", "PUNPCKHDQ",
+    "PUNPCKLBW", "PUNPCKLWD", "PUNPCKLDQ",
+    "PMOVMSKB", "PMOVMX"
+};
+
+static const std::set<std::string> MMX_SHIFT = {
+    "PSLLW", "PSLLD", "PSLLQ", "PSRLW", "PSRLD", "PSRLQ",
+    "PSRAW", "PSRAD"
+};
+
+static const std::set<std::string> MMX_LOGIC = {
+    "PAND", "PANDN", "POR", "PXOR"
+};
+
+// Shuffle operations (shared between SSE/AVX)
+static const std::set<std::string> SHUFFLE_OPS = {
+    "SHUFPS", "SHUFPD",
+    "PSHUFW", "PSHUFD", "PSHUFHW", "PSHUFLW",
+    "UNPCKHPS", "UNPCKLPS", "UNPCKHPD", "UNPCKLPD",
+    "SHUFFLEPS", "SHUFFLEPD",
+    "VPERMILPS", "VPERMILPD", "VPERMILPS", "VPERMILPD",
+    "VPERMD", "VPERMPS", "VPERMQ", "VPERMPD",
+    "VPERM2I128", "VPERMT2D", "VPERMT2PS", "VPERMT2Q", "VPERMT2PD",
+    "VPERMW", "VPERMB", "VPERMTB", "VPERMTW"
+};
+
+} // namespace SIMDDatabase
+
+// Initialize global statistics
+SIMDStats g_simd_stats;
+
+// Helper function

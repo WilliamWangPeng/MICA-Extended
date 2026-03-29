@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MICA - GitHub 推送指南</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 40px 20px;
+            background: #f6f8fa;
+            color: #24292f;
+        }
+        h1 {
+            color: #0969da;
+            border-bottom: 3px solid #0969da;
+            padding-bottom: 10px;
+        }
+        h2 {
+            color: #1f2328;
+            margin-top: 30px;
+        }
+        .step {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            margin: 20px 0;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        .step-number {
+            display: inline-block;
+            background: #0969da;
+            color: white;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            text-align: center;
+            line-height: 30px;
+            font-weight: bold;
+            margin-right: 10px;
+        }
+        code {
+            background: #f6f8fa;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-family: 'Consolas', monospace;
+            color: #cf222e;
+        }
+        pre {
+            background: #24292f;
+            color: #e6edf3;
+            padding: 15px;
+            border-radius: 6px;
+            overflow-x: auto;
+        }
+        pre code {
+            background: none;
+            color: inherit;
+        }
+        .success {
+            background: #dafbe1;
+            border: 1px solid #1f883d;
+            color: #1a7f37;
+            padding: 15px;
+            border-radius: 6px;
+            margin: 20px 0;
+        }
+        .warning {
+            background: #fff8c5;
+            border: 1px solid #d4a72c;
+            color: #9a6700;
+            padding: 15px;
+            border-radius: 6px;
+            margin: 20px 0;
+        }
+        a {
+            color: #0969da;
+            text-decoration: none;
+        }
+        a:hover {
+            text-decoration: underline;
+        }
+        .btn {
+            display: inline-block;
+            background: #2da44e;
+            color: white;
+            padding: 12px 24px;
+            border-radius: 6px;
+            text-decoration: none;
+            font-weight: 600;
+            margin: 10px 5px;
+        }
+        .btn:hover {
+            background: #2c974b;
+        }
+        .file-list {
+            background: #f6f8fa;
+            padding: 15px;
+            border-radius: 6px;
+            margin: 10px 0;
+        }
+        .file-list li {
+            margin: 5px 0;
+        }
+    </style>
+</head>
+<body>
+    <h1>🚀 MICA 项目 - GitHub 推送指南</h1>
+    
+    <div class="warning">
+        <strong>⚠️ 注意：</strong>由于网络限制，无法自动完成 GitHub 操作。请按照以下步骤手动操作。
+    </div>
+
+    <h2>📁 项目文件清单</h2>
+    <div class="step">
+        <p>MICA 项目已保存在以下位置：</p>
+        <code>C:\Users\13611\.qclaw\workspace\MICA\</code>
+        
+        <div class="file-list">
+            <strong>主要文件：</strong>
+            <ul>
+                <li><strong>源码</strong>：11个 .cpp 文件 + 11个 .h 文件</li>
+                <li><strong>测试脚本</strong>：full_test.sh 等5个脚本</li>
+                <li><strong>文档</strong>：README.md, TEST_REPORT.md, QUICKSTART.md</li>
+                <li><strong>Dev Container</strong>：.devcontainer/ 配置</li>
+                <li><strong>GitHub Actions</strong>：.github/workflows/</li>
+            </ul>
+        </div>
+    </div>
+
+    <h2>📋 操作步骤</h2>
+
+    <div class="step">
+        <span class="step-number">1</span>
+        <h3>创建 GitHub 仓库</h3>
+        <ol>
+            <li>打开 GitHub：<a href="https://github.com" target="_blank">https://github.com</a></li>
+            <li>登录你的账户</li>
+            <li>点击右上角 <strong>+</strong> → <strong>New repository</strong></li>
+            <li>填写仓库信息：
+                <ul>
+                    <li>Repository name: <code>MICA</code></li>
+                    <li>Description: <code>MICA - Microarchitecture-Independent Characterization of Applications</code></li>
+                    <li>选择 <strong>Private</strong> 或 <strong>Public</strong></li>
+                    <li>不要勾选 "Add a README file"</li>
+                </ul>
+            </li>
+            <li>点击 <strong>Create repository</strong></li>
+        </ol>
+    </div>
+
+    <div class="step">
+        <span class="step-number">2</span>
+        <h3>上传文件到 GitHub</h3>
+        <p>在新建的仓库页面，选择以下任一方式：</p>
+        
+        <h4>方式 A：命令行（推荐）</h4>
+        <pre><code># 打开命令提示符或 PowerShell
+cd C:\Users\13611\.qclaw\workspace
+
+# 初始化 Git（如果还没有）
+git init
+
+# 添加所有文件
+git add MICA/
+
+# 提交
+git commit -m "Add MICA source code and test scripts"
+
+# 添加远程仓库（替换 YOUR_USERNAME 为你的 GitHub 用户名）
+git remote add origin https://github.com/YOUR_USERNAME/MICA.git
+
+# 推送
+git push -u origin master</code></pre>
+
+        <h4>方式 B：网页上传</h4>
+        <ol>
+            <li>在仓库页面点击 <strong>uploading an existing file</strong></li>
+            <li>拖拽整个 <code>MICA</code> 文件夹到上传区域</li>
+            <li>点击 <strong>Commit changes</strong></li>
+        </ol>
+    </div>
+
+    <div class="step">
+        <span class="step-number">3</span>
+        <h3>创建 GitHub Codespace</h3>
+        <ol>
+            <li>在仓库页面，点击 <strong>Code</strong> 按钮</li>
+            <li>切换到 <strong>Codespaces</strong> 选项卡</li>
+            <li>点击 <strong>Create codespace on master</strong></li>
+            <li>等待环境创建完成（约2-3分钟）</li>
+        </ol>
+        
+        <div class="success">
+            <strong>✅ 好消息：</strong>Codespace 会自动获得 Linux 环境，包括 GCC、Make 等编译工具！
+        </div>
+    </div>
+
+    <div class="step">
+        <span class="step-number">4</span>
+        <h3>在 Codespace 中运行测试</h3>
+        <p>Codespace 创建完成后，在终端中运行：</p>
+        <pre><code># 进入 MICA 目录
+cd MICA
+
+# 运行一键测试脚本
+bash test_scripts/full_test.sh</code></pre>
+        
+        <p>或者手动执行：</p>
+        <pre><code># 1. 安装依赖
+sudo apt-get update
+sudo apt-get install -y build-essential g++ gcc make wget curl
+
+# 2. 下载 Intel Pin（需要手动从 intel.com 下载）
+
+# 3. 编译 MICA
+cd MICA
+make
+
+# 4. 运行测试
+./test_program</code></pre>
+    </div>
+
+    <div class="step">
+        <span class="step-number">5</span>
+        <h3>查看测试结果</h3>
+        <p>测试完成后，查看生成的分析结果文件：</p>
+        <pre><code># 列出输出文件
+ls -lh *_pin.out
+
+# 查看指令类型分布
+cat itypes_*_pin.out
+
+# 查看 ILP 分析
+cat ilp_*_pin.out</code></pre>
+    </div>
+
+    <div class="success">
+        <h2>🎉 完成！</h2>
+        <p>你已成功在云端 Linux 环境中测试 MICA！</p>
+        <p>测试结果包含：</p>
+        <ul>
+            <li>📊 指令类型分布 (itypes)</li>
+            <li>⚡ 指令级并行度 (ILP)</li>
+            <li>🧠 分支预测率 (PPM)</li>
+            <li>💾 内存占用 (MemFootprint)</li>
+            <li>📈 内存重用距离 (MemStackDist)</li>
+        </ul>
+    </div>
+
+    <h2>📚 相关链接</h2>
+    <div class="step">
+        <ul>
+            <li><a href="https://github.com/boegel/MICA" target="_blank">MICA 官方仓库</a></li>
+            <li><a href="https://software.intel.com/content/www/us/en/develop/articles/pin-a-binary-instrumentation-tool-downloads" target="_blank">Intel Pin 下载</a></li>
+            <li><a href="https://github.com/features/codespaces" target="_blank">GitHub Codespaces</a></li>
+        </ul>
+    </div>
+
+    <footer style="margin-top: 40px; padding-top: 20px; border-top: 1px solid #d0d7de; color: #57606a;">
+        <p>本页面由 AI 助手生成 | MICA 项目分析完成</p>
+    </footer>
+</body>
+</html>
